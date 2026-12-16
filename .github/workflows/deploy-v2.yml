@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install pinned CLASP
-        run: npm install --global @google/clasp@3.5.0
+        run: npm install --global @google/clasp@3.4.1
       - name: Validate source
         run: node --check < backend/Code.gs
       - name: Check or update only V2
