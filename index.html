@@ -6,6 +6,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.svg">
 <script src="api.js"></script>
+<script>if(!CalAPI.configured())location.replace("./setup.html");</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
@@ -93,6 +94,7 @@ a{color:var(--pro)}
   <span style="display:flex;gap:6px"><button class="ghost" id="refresh">Refresh</button><button class="ghost" id="cog" aria-label="Settings" title="Settings">⚙︎</button></span>
 </header>
 <div id="err"></div>
+<div style="text-align:right;padding:4px 12px"><button type="button" onclick="CalAPI.logout()" style="font:inherit;font-size:12px;cursor:pointer">Sign out</button></div>
 
 <section id="summary" class="view on">
   <div class="grid">
