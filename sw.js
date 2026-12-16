@@ -1,0 +1,5 @@
+const CACHE='caldash-v2-shell-1';
+const SHELL=['./','./index.html','./api.js','./manifest.json','./icon.svg','./setup.html'];
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(async c=>{await c.addAll(SHELL);try{await c.add('https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js');}catch(e){console.warn(e);}})));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('caldash-v2-shell-')&&k!==CACHE).map(k=>caches.delete(k))))));
+self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;const u=new URL(e.request.url);if(!(u.origin===self.location.origin&&u.pathname.startsWith(new URL(self.registration.scope).pathname))&&u.href!=='https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js')return;e.respondWith(fetch(e.request).then(async r=>{if(r.ok||r.type==='opaque'){const c=await caches.open(CACHE);await c.put(e.request,r.clone());}return r;}).catch(async()=>{const r=await caches.match(e.request);if(r)return r;if(e.request.mode==='navigate')return caches.match('./index.html');return Response.error();}));});
