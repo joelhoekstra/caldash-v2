@@ -1,0 +1,96 @@
+name: Deploy V2 Backend
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Check the connection (no writes), or deploy V2"
+        type: choice
+        options: [check, deploy]
+        default: check
+      expected_head:
+        description: "For deploy, paste the current Code fingerprint from a check run"
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: caldash-v2-apps-script
+  cancel-in-progress: false
+jobs:
+  clasp:
+    if: github.ref == 'refs/heads/main' && github.actor == 'joelhoekstra'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: caldash-v2-backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned CLASP
+        run: npm install --global @google/clasp@3.5.0
+      - name: Validate source
+        run: node --check < backend/Code.gs
+      - name: Check or update only V2
+        shell: bash
+        env:
+          CLASP_CREDENTIALS: ${{ secrets.CLASP_CREDENTIALS }}
+          SCRIPT_ID: ${{ vars.CALDASH_V2_SCRIPT_ID }}
+          OPERATION: ${{ inputs.operation }}
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          DEPLOYMENT_ID: 'AKfycbzjnsLTWRSTmaGGdMbbCLzt30RbV19kLw9-cwlMSu9nRygzW66gIbDZfb0S2hgZK6MG'
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ -z "$CLASP_CREDENTIALS" || -z "$SCRIPT_ID" ]]; then
+            echo "::error::Configure the protected caldash-v2-backend environment first."
+            exit 1
+          fi
+          # The owner-provided V2 script ID must match; do not publish the ID in source.
+          [[ "$(printf '%s' "$SCRIPT_ID" | sha256sum | cut -d' ' -f1)" == "63fd04d049f031d0715aa2372946e743d46d788e7ff5ecf8f1533c75421b9c3a" ]] || { echo "::error::Wrong script ID. No writes attempted."; exit 1; }
+          [[ "$OPERATION" == check || "$OPERATION" == deploy ]] || exit 1
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"; rm -f "$HOME/.clasprc.json"' EXIT
+          printf '%s' "$CLASP_CREDENTIALS" > "$HOME/.clasprc.json"
+          unset CLASP_CREDENTIALS
+          cd "$WORK"
+          # Never print live script source, private manifests, or raw auth errors to public logs.
+          clasp clone-script "$SCRIPT_ID" > "$WORK/clone.log" 2>&1 || { echo "::error::Could not read V2 project. Check OAuth authorization and Apps Script API access."; exit 1; }
+          clasp list-deployments > "$WORK/deployments.log" 2>&1 || { echo "::error::Could not list V2 deployments."; exit 1; }
+          grep -Fq -- "$DEPLOYMENT_ID" "$WORK/deployments.log" || { echo "::error::Expected V2 web-app deployment was not found. No writes attempted."; exit 1; }
+          # Fail closed if the project has a layout we have not reviewed.
+          if [[ -f Code.js && ! -e Code.gs ]]; then SOURCE=Code.js
+          elif [[ -f Code.gs && ! -e Code.js ]]; then SOURCE=Code.gs
+          else echo "::error::Unexpected Code file layout. No writes attempted."; exit 1; fi
+          [[ -f appsscript.json ]] || { echo "::error::Missing manifest. No writes attempted."; exit 1; }
+          if find . -type f ! -name .clasp.json ! -name clone.log ! -name deployments.log ! -name appsscript.json ! -name "$SOURCE" | grep -q .; then
+            echo "::error::Additional Apps Script files detected. Review project layout before deployment."
+            exit 1
+          fi
+          LIVE_HASH="$(sha256sum "$SOURCE" | cut -d' ' -f1)"
+          REPO_HASH="$(sha256sum "$GITHUB_WORKSPACE/backend/Code.gs" | cut -d' ' -f1)"
+          {
+            echo '### V2 connection verified'
+            echo 'Existing web-app deployment found; V1 is not targeted.'
+            echo "Current Code fingerprint: \`$LIVE_HASH\`"
+            if [[ "$LIVE_HASH" == "$REPO_HASH" ]]; then
+              echo 'Live editor source matches the repository.'
+            else
+              echo 'The repository and live editor source differ.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$OPERATION" == check ]]; then
+            echo 'Read-only check completed. No changes made.'
+            exit 0
+          fi
+          [[ "$EXPECTED_HEAD" == "$LIVE_HASH" ]] || { echo "::error::Current Code fingerprint differs from the approved check. Run check again."; exit 1; }
+          # Preserve the live manifest; replace only the checked Code file.
+          cp "$GITHUB_WORKSPACE/backend/Code.gs" "$SOURCE"
+          printf '**/*\n!%s\n!appsscript.json\n' "$SOURCE" > .claspignore
+          if [[ "$LIVE_HASH" != "$REPO_HASH" ]]; then
+            clasp push --force > "$WORK/push.log" 2>&1 || { echo "::error::Upload failed. Existing versioned deployment was not updated."; exit 1; }
+          fi
+          clasp create-deployment --deploymentId "$DEPLOYMENT_ID" --description "CalDash V2 ${GITHUB_SHA:0:12}" > "$WORK/redeploy.log" 2>&1 || { echo "::error::Redeploy failed. Check V2 editor and deployment versions."; exit 1; }
+          echo 'V2 existing deployment updated. Test the dashboard with your normal token.' >> "$GITHUB_STEP_SUMMARY"
