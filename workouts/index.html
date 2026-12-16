@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121715"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Workouts">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><link rel="stylesheet" href="style.css">
+<title>Workouts</title>
+</head>
+<body>
+<main>
+<header class="top"><div><div class="eyebrow">TRAINING LOG</div><h1>Workouts</h1></div><button class="iconbtn" id="refresh" aria-label="Refresh workout data" title="Refresh">↻</button><button class="iconbtn" id="settings" aria-label="Connection settings" title="Connection settings">⚙</button></header>
+<section id="login" hidden class="panel"><h2>Connect to your training log</h2><p>Enter the same API token you use in CalDash V2. It stays on this device.</p><form id="login-form"><label for="token">API token</label><input id="token" type="password" required autocomplete="current-password"><button class="primary" type="submit">Connect</button></form><p id="login-error" role="alert"></p></section>
+<div id="app" hidden>
+<div id="banner" role="status" class="banner"></div>
+<section class="datebar"><button class="iconbtn" id="prev" aria-label="Previous date">‹</button><div><input type="date" id="date" aria-label="Workout date"><button id="today" class="quiet">Today</button></div><button class="iconbtn" id="next" aria-label="Next date">›</button></section>
+<section class="hero panel"><div class="eyebrow" id="daylabel"></div><h2 id="session"></h2><div class="progress-head"><span id="progress-label"></span><span id="progress-pct"></span></div><div class="progress-track"><div id="progress-bar"></div></div></section>
+<div class="timer panel"><div><div class="eyebrow">REST TIMER</div><div id="timer" class="time" aria-live="off">—</div></div><div class="timer-buttons"><button data-rest="60">1m</button><button data-rest="120">2m</button><button data-rest="180">3m</button><button id="stop-timer" aria-label="Stop timer">×</button></div></div>
+<div id="exercises"></div>
+<section id="session-panel" class="panel"><h2>Session notes</h2><textarea id="session-notes" rows="4" maxlength="4000" placeholder="How did the workout feel?"></textarea></section>
+<div id="savebar"><div id="save-state" role="status"></div><button class="primary" id="save">Save workout to sheet</button><button class="quiet" id="compare" hidden>View saved version / resolve conflict</button></div>
+<section class="panel" id="history"><h2>Recent logged workouts</h2><div id="history-list"></div></section>
+</div>
+<footer><a href="../">CalDash V2</a><span>·</span><span>Training companion</span></footer>
+</main>
+<dialog id="connection"><h2>Connection</h2><p>Your current token and drafts are stored on this device. Signing out removes the token and cached server data, but retains unsynced workout drafts.</p><div class="dialog-actions"><button id="signout">Sign out</button><button id="close-dialog" class="primary">Done</button></div></dialog>
+<dialog id="conflict"><h2>Workout already saved</h2><p>Compare the sheet version with your local draft before choosing. This never changes your prescription.</p><pre id="conflict-text"></pre><div class="dialog-actions"><button id="cancel-conflict">Keep draft</button><button id="use-server">Use sheet version</button><button id="replace-server" class="primary">Save my draft over sheet</button></div></dialog>
+<script src="app.js" defer></script>
+</body></html>

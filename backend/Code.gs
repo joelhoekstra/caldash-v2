@@ -31,6 +31,8 @@ function doPost(e) {
     if (!CONFIG.TOKEN || req.token !== CONFIG.TOKEN) return json_({ok:false,error:'Not authorized'});
     let data;
     if (req.action === 'getData') data = getData();
+    else if (req.action === 'getWorkoutData') data = getWorkoutData_();
+    else if (req.action === 'saveWorkoutResult') data = saveWorkoutResult_(req.value);
     else if (req.action === 'saveSettings') data = saveSettings(req.value);
     else if (req.action === 'deleteSettingsEntry') data = deleteSettingsEntry(req.value);
     else return json_({ok:false,error:'Unknown action'});
@@ -325,4 +327,91 @@ function readDayRows_(vals, disp, head, hr, find, tz) {
   }
   out.sort((a, b) => a.d < b.d ? -1 : 1);
   return out;
+}
+
+// Workout companion: append-only schema, with one explicitly saved result per date.
+// This tab never matches the existing workout-plan or nutrition-tab detectors.
+const RESULT_TAB_ = 'Workout Results';
+const RESULT_HEAD_ = ['Workout date','Session','Actual performance','Session notes','Status','Updated at','Result JSON','Revision'];
+
+function resultSheet_(ss, create) {
+  let sh = ss.getSheetByName(RESULT_TAB_);
+  if (!sh && create) {
+    sh = ss.insertSheet(RESULT_TAB_);
+    sh.getRange(1,1,1,RESULT_HEAD_.length).setValues([RESULT_HEAD_]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(3,420);
+    sh.setColumnWidth(4,280);
+  }
+  if (sh && sh.getRange(1,1,1,RESULT_HEAD_.length).getDisplayValues()[0].some((v,i)=>v!==RESULT_HEAD_[i]))
+    throw Error('Workout Results tab already exists with a different schema; nothing was changed.');
+  return sh;
+}
+
+function resultRows_(sh) {
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2,1,sh.getLastRow()-1,RESULT_HEAD_.length).getDisplayValues();
+}
+
+function getWorkoutData_() {
+  const ss = SpreadsheetApp.openById(CONFIG.SHEET_ID);
+  const tz = ss.getSpreadsheetTimeZone();
+  const results = resultRows_(resultSheet_(ss,false)).filter(r=>r[0]).map(r=>{
+    const result = JSON.parse(r[6]);
+    return Object.assign(result,{d:r[0],revision:r[7],updated:r[5]});
+  });
+  return {today:Utilities.formatDate(new Date(),tz,'yyyy-MM-dd'),workouts:readWorkouts_(ss,tz),results:results};
+}
+
+function resultText_(v,max) {
+  if (typeof v !== 'string' || v.length > max) throw Error('Invalid workout text');
+  return v;
+}
+
+function safeCell_(v) {
+  return /^[\s]*[=+\-@]/.test(v) ? "'" + v : v;
+}
+
+function saveWorkoutResult_(v) {
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v.d) || isNaN(Date.parse(v.d)) ||
+      new Date(v.d+'T00:00:00Z').toISOString().slice(0,10)!==v.d) throw Error('Invalid workout date');
+  if (!/^[a-zA-Z0-9-]{8,80}$/.test(v.revision) ||
+      typeof v.baseRevision !== 'string' || v.baseRevision.length>80 ||
+      !Array.isArray(v.ex) || !v.ex.length || v.ex.length>60) throw Error('Invalid workout result');
+  const result = {d:v.d,session:resultText_(v.session,300),notes:resultText_(v.notes,4000),ex:[]};
+  result.ex = v.ex.map(e=>{
+    if (!e || !Array.isArray(e.sets) || e.sets.length>40) throw Error('Invalid sets');
+    return {name:resultText_(e.name,300),prescription:resultText_(e.prescription,1000),notes:resultText_(e.notes,2000),
+      sets:e.sets.map(s=>{
+        if (!s || typeof s.done!=='boolean') throw Error('Invalid set');
+        return {weight:resultText_(s.weight,60),reps:resultText_(s.reps,100),done:s.done};
+      })};
+  });
+  const all = result.ex.flatMap(e=>e.sets);
+  result.status = all.length && all.every(s=>s.done) ? 'Complete' : 'Partial';
+  const json = JSON.stringify(result);
+  if (json.length>45000) throw Error('Workout result is too large');
+  const summary = result.ex.map(e=>e.name+' — planned: '+(e.prescription||'not specified')+'\n'+
+    e.sets.map((s,i)=>'  '+(i+1)+'. '+(s.weight||'—')+' x '+(s.reps||'—')+' '+(s.done?'[done]':'[not completed]')).join('\n')+
+    (e.notes?'\n  Notes: '+e.notes:'')).join('\n\n');
+  if (summary.length>45000) throw Error('Workout summary is too large');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = SpreadsheetApp.openById(CONFIG.SHEET_ID);
+    const sh = resultSheet_(ss,true);
+    const rows = resultRows_(sh);
+    const matches = rows.map((r,i)=>r[0]===v.d?i:-1).filter(i=>i>=0);
+    if (matches.length>1) throw Error('Duplicate result dates exist. Nothing was changed.');
+    const idx = matches.length ? matches[0] : -1;
+    const oldRev = idx<0?'':rows[idx][7];
+    if (oldRev===v.revision) return Object.assign(JSON.parse(rows[idx][6]),{revision:oldRev,updated:rows[idx][5]});
+    if (oldRev!==v.baseRevision) throw Error('CONFLICT: a newer workout exists. Refresh and compare before saving.');
+    const updated = new Date().toISOString();
+    sh.getRange(idx<0?sh.getLastRow()+1:idx+2,1,1,RESULT_HEAD_.length).setNumberFormat('@').setValues([[
+      v.d,safeCell_(result.session),safeCell_(summary),safeCell_(result.notes),result.status,updated,json,v.revision
+    ]]);
+    SpreadsheetApp.flush();
+    return Object.assign(result,{revision:v.revision,updated:updated});
+  } finally { lock.releaseLock(); }
 }
