@@ -15,15 +15,25 @@
 <div id="banner" role="status" class="banner"></div>
 <section class="datebar"><button class="iconbtn" id="prev" aria-label="Previous date">‹</button><div><input type="date" id="date" aria-label="Workout date"><button id="today" class="quiet">Today</button></div><button class="iconbtn" id="next" aria-label="Next date">›</button></section>
 <section class="hero panel"><div class="eyebrow" id="daylabel"></div><h2 id="session"></h2><div class="progress-head"><span id="progress-label"></span><span id="progress-pct"></span></div><div class="progress-track"><div id="progress-bar"></div></div></section>
-<div class="timer panel"><div><div class="eyebrow">REST TIMER</div><div id="timer" class="time" aria-live="off">—</div></div><div class="timer-buttons"><button data-rest="60">1m</button><button data-rest="120">2m</button><button data-rest="180">3m</button><button id="stop-timer" aria-label="Stop timer">×</button></div></div>
+
 <div id="exercises"></div>
 <section id="session-panel" class="panel"><h2>Session notes</h2><textarea id="session-notes" rows="4" maxlength="4000" placeholder="How did the workout feel?"></textarea></section>
 <div id="savebar"><div id="save-state" role="status"></div><button class="primary" id="save">Save workout to sheet</button><button class="quiet" id="compare" hidden>View saved version / resolve conflict</button></div>
 <section class="panel" id="history"><h2>Recent logged workouts</h2><div id="history-list"></div></section>
+<aside id="timer-dock" class="timer-dock" aria-label="Rest timer">
+  <div class="timer-top"><div class="timer-label"><div class="eyebrow">REST TIMER</div><div id="timer-lift"></div></div><div id="timer" class="time" aria-live="off">—</div><button id="auto-timer" type="button" aria-pressed="false" title="Start rest timer on completing a working set">Auto</button><button id="stop-timer" type="button" aria-label="Stop timer" title="Stop timer">×</button></div>
+  <div class="timer-buttons" aria-label="Rest duration"><button data-rest="60">1m</button><button data-rest="90">90s</button><button data-rest="120">2m</button><button data-rest="180">3m</button><button data-rest="300">5m</button></div>
+</aside>
 </div>
 <footer><a href="../">CalDash V2</a><span>·</span><span>Training companion</span></footer>
 </main>
 <dialog id="connection"><h2>Connection</h2><p>Your current token and drafts are stored on this device. Signing out removes the token and cached server data, but retains unsynced workout drafts.</p><div class="dialog-actions"><button id="signout">Sign out</button><button id="close-dialog" class="primary">Done</button></div></dialog>
 <dialog id="conflict"><h2>Workout already saved</h2><p>Compare the sheet version with your local draft before choosing. This never changes your prescription.</p><pre id="conflict-text"></pre><div class="dialog-actions"><button id="cancel-conflict">Keep draft</button><button id="use-server">Use sheet version</button><button id="replace-server" class="primary">Save my draft over sheet</button></div></dialog>
+<dialog id="lift-history" aria-labelledby="lift-history-title">
+  <div class="history-top"><div><div class="eyebrow">EXERCISE HISTORY</div><h2 id="lift-history-title"></h2></div><button id="close-lift-history" type="button" class="iconbtn" aria-label="Close exercise history">×</button></div>
+  <div class="history-filters"><label>Sessions<select id="history-session"><option value="">All sessions</option></select></label><label>Show<select id="history-count"><option value="5">Last 5</option><option value="10">Last 10</option><option value="20">Last 20</option></select></label></div>
+  <p id="history-summary" class="subtle"></p>
+  <div id="lift-history-list"></div>
+</dialog>
 <script src="app.js" defer></script>
 </body></html>
